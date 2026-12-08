@@ -202,9 +202,8 @@ directly.
 | File | Description |
 |---|---|
 | `httpd.js` | HTTP bridge — runs on the TV, port 9090 |
-| `deploy-httpd.sh` | Deploys httpd.js to the TV and hooks it into boot |
-| `vetro_fallback.js` | Vetro bridge (optional, only if using Vetro) |
-| `repatch.sh` | Re-applies the Vetro bridge after a Vetro update |
+| `deploy-httpd.sh` | Re-deploys httpd.js when it is already running |
+| `d` | Minimal deploy script (curl + hook + start) |
 | `README.md` | This file |
 
 ---
@@ -323,12 +322,7 @@ sed -i 's/chmod 0600/chmod 0666/g' /opt/usr/share/tvroot/agent
 
 ### TV unresponsive after standby
 
-The TV drops network during deep standby. Wait for full wake, then:
-
-```sh
-sdb kill-server
-sdb connect <TV_IP>:26101
-```
+The TV drops network during deep standby. Wait for full wake and retry.
 
 ---
 
