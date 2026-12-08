@@ -211,46 +211,60 @@ directly.
 
 ## Deploying the HTTP bridge
 
-### First deploy
+### Using tiz0wn job.sh (recommended)
 
-Requires an existing way to run commands on the TV (Vetro on :8099, or SDB):
+Clone [tiz0wn](https://github.com/sebastianspicker/tiz0wn) and use
+`live/job.sh` to submit jobs directly to the agent running on the TV:
 
 ```sh
-# 1. Patch agent output permissions (once, persists on /opt)
-#    Without this, the httpd (Node uid != root) cannot read job output.
-sed -i 's/chmod 0600/chmod 0666/g' /opt/usr/share/tvroot/agent
+git clone https://github.com/sebastianspicker/tiz0wn
+cd tiz0wn/exploits/tiz0wn-root
 
-# 2. Deploy httpd.js and hook it into boot
-./deploy-httpd.sh <TV_IP>
+# Serve httpd.js from the bridge repo
+python3 -m http.server 9876 --directory /path/to/tiz0wn-vetro-bridge &
+
+# 1. Patch agent output permissions (once, persists on /opt)
+TV_HOST='<TV_IP>' HOST_IP='<HOST_IP>' live/job.sh perm1 <<'EOF'
+sed -i 's/chmod 0600/chmod 0666/g' /opt/usr/share/tvroot/agent
+echo PATCHED
+EOF
+
+# 2. Download httpd.js to the TV
+TV_HOST='<TV_IP>' HOST_IP='<HOST_IP>' live/job.sh deploy1 <<'EOF'
+curl -s http://<HOST_IP>:9876/httpd.js -o /opt/usr/share/tvroot/httpd.js
+wc -c /opt/usr/share/tvroot/httpd.js
+EOF
+
+# 3. Hook into boot and start
+TV_HOST='<TV_IP>' HOST_IP='<HOST_IP>' live/job.sh deploy2 <<'EOF'
+grep -q httpd /opt/usr/share/tvroot/boot || echo 'node < /opt/usr/share/tvroot/httpd.js &' >> /opt/usr/share/tvroot/boot
+node < /opt/usr/share/tvroot/httpd.js &
+sleep 2
+cat /opt/usr/share/tvroot/httpd.pid
+EOF
+
+# 4. Stop the HTTP server
+kill %1
 ```
 
-The script transfers `httpd.js` to the TV via a temporary HTTP server,
-appends the start line to the `boot` script, starts the httpd, and
-verifies it responds on port 9090.
+Verify:
+
+```sh
+curl -s http://<TV_IP>:9090/health
+# → {"ok":true}
+```
 
 ### Re-deploy (httpd already running)
 
+Once the httpd is running, `deploy-httpd.sh` can update it without
+tiz0wn tools:
+
 ```sh
 ./deploy-httpd.sh <TV_IP>
 ```
 
-The script detects the running httpd on :9090 and uses it to update itself.
-
-### Manual deploy via SDB
-
-If no HTTP API is available, use SDB + content invocation:
-
-```sh
-# Serve files from this repo
-python3 -m http.server 9876 &
-
-# Download on TV via SDB shell
-sdb -s <TV>:26101 shell "sh -c \"curl -s http://<HOST>:9876/httpd.js \
-  -o /opt/usr/share/tvroot/httpd.js\""
-
-# Start it
-sdb -s <TV>:26101 shell "sh -c \"node < /opt/usr/share/tvroot/httpd.js &\""
-```
+The script detects the running httpd on :9090 and uses it to transfer
+the new version and restart.
 
 ---
 
